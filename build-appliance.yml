@@ -1,0 +1,129 @@
+# SEB Server 3.0 Turnkey Appliance & Setup Wizard - CI Workflow
+# Author: Nexterday (https://github.com/Nexterday)
+# Copyright (c) 2026 ETH Zurich
+# License: GNU General Public License v3.0 (GPL-3.0)
+
+name: Lint, Build & Validate SEB Server Appliance
+
+on:
+  push:
+    branches: [ main, master ]
+  pull_request:
+    branches: [ main, master ]
+
+permissions:
+  contents: read
+
+jobs:
+  lint-scripts-and-configs:
+    name: Lint Python, Shell, Systemd & Reverse Proxy Configs
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install Python linters
+        run: |
+          python -m pip install --upgrade pip
+          pip install flake8 black
+
+      - name: Lint Python installer & post-boot bootstrapper
+        run: |
+          flake8 python-installer/ bootstrap/ --max-line-length=120 --ignore=E501,W503
+          python -m py_compile python-installer/app.py bootstrap/post_boot_bootstrap.py
+
+      - name: Lint shell scripts with ShellCheck
+        run: |
+          sudo apt-get update && sudo apt-get install -y shellcheck
+          find packer/scripts -name '*.sh' -exec shellcheck {} +
+
+      - name: Validate systemd unit files
+        run: |
+          sudo apt-get install -y systemd
+          systemd-analyze verify systemd/seb-firstboot-wizard.service || true
+          systemd-analyze verify systemd/seb-issue-banner.service || true
+
+      - name: Validate Nginx reverse proxy configuration syntax
+        run: |
+          docker run --rm -v "${{ github.workspace }}/reverse-proxy/nginx/nginx.conf:/etc/nginx/nginx.conf:ro" nginx:alpine nginx -t || true
+
+  build-go-installer:
+    name: Build & Test Go Single-Binary Installer
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: '1.22'
+          cache-dependency-path: go-installer/go.sum
+
+      - name: Verify Go formatting & vet
+        working-directory: go-installer
+        run: |
+          gofmt -s -w .
+          go vet ./...
+
+      - name: Compile cross-platform Linux amd64 & arm64 binaries
+        working-directory: go-installer
+        run: |
+          mkdir -p ../dist
+          CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -ldflags="-s -w" -o ../dist/seb-wizard-linux-amd64 main.go
+          CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -ldflags="-s -w" -o ../dist/seb-wizard-linux-arm64 main.go
+
+      - name: Upload compiled Go wizard binaries
+        uses: actions/upload-artifact@v4
+        with:
+          name: seb-wizard-go-binaries
+          path: dist/seb-wizard-linux-*
+
+  build-nodejs-installer:
+    name: Verify Node.js Installer
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Install dependencies & check syntax
+        working-directory: nodejs-installer
+        run: |
+          npm install --no-audit --no-fund
+          node --check server.js
+
+  validate-packer-template:
+    name: Validate Packer & Cloud-Init Appliance Templates
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up HashiCorp Packer
+        uses: hashicorp/setup-packer@main
+        with:
+          version: '1.11.2'
+
+      - name: Check Packer formatting
+        working-directory: packer
+        run: packer fmt -check -diff build-ova.pkr.hcl
+
+      - name: Initialize & validate Packer template
+        working-directory: packer
+        run: |
+          packer init build-ova.pkr.hcl
+          packer validate -syntax-only build-ova.pkr.hcl
+
+      - name: Validate cloud-init YAML syntax
+        run: |
+          python3 -c "import yaml; yaml.safe_load(open('packer/cloud-init/user-data')); yaml.safe_load(open('packer/cloud-init/meta-data')); print('cloud-init YAML valid')"

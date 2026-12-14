@@ -1,0 +1,77 @@
+# SEB Server 3.0 + Moodle Automated Regression Test Environment
+# Author: Nexterday (https://github.com/Nexterday)
+# Copyright (c) 2026 ETH Zurich
+# License: GNU General Public License v3.0 (GPL-3.0)
+
+services:
+  moodle-db:
+    image: mariadb:10.11
+    container_name: seb-test-moodle-db
+    environment:
+      MARIADB_ROOT_PASSWORD: moodle_root_test_pwd
+      MARIADB_DATABASE: moodle
+      MARIADB_USER: moodle
+      MARIADB_PASSWORD: moodle_test_pwd
+    command: --character-set-server=utf8mb4 --collation-server=utf8mb4_unicode_ci
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    networks:
+      - seb-regression-net
+
+  moodle:
+    image: moodlehq/moodle-php-apache:8.3
+    container_name: seb-test-moodle
+    depends_on:
+      moodle-db:
+        condition: service_healthy
+    ports:
+      - "8085:80"
+    environment:
+      MOODLE_DOCKER_DBTYPE: mariadb
+      MOODLE_DOCKER_DBHOST: moodle-db
+      MOODLE_DOCKER_DBNAME: moodle
+      MOODLE_DOCKER_DBUSER: moodle
+      MOODLE_DOCKER_DBPASS: moodle_test_pwd
+      MOODLE_DOCKER_WWWROOT: http://moodle
+    volumes:
+      - moodle-data:/var/www/moodledata
+      - ./ci/seed-moodle.sh:/usr/local/bin/seed-moodle.sh:ro
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://localhost/login/index.php || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+    networks:
+      - seb-regression-net
+
+  seb-wizard-headless:
+    image: golang:1.22-bookworm
+    container_name: seb-test-wizard
+    working_dir: /workspace/go-installer
+    command: >
+      sh -c "go run main.go"
+    ports:
+      - "8088:8088"
+    environment:
+      WIZARD_BIND: 0.0.0.0:8088
+      SEB_SETUP_DIR: /opt/seb-server-setup
+      STAMP_FILE: /var/lib/seb-server/.wizard-completed
+      EXIT_ON_DEPLOY: "0"
+    volumes:
+      - ..:/workspace
+      - /var/run/docker.sock:/var/run/docker.sock
+      - /opt/seb-server-setup:/opt/seb-server-setup
+      - /var/lib/seb-server:/var/lib/seb-server
+    networks:
+      - seb-regression-net
+
+volumes:
+  moodle-data:
+
+networks:
+  seb-regression-net:
+    name: seb-regression-net
+    driver: bridge

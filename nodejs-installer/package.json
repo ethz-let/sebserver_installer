@@ -1,0 +1,14 @@
+{
+  "name": "seb-server-3-setup-wizard",
+  "version": "1.0.0",
+  "description": "SEB Server 3.0 First-Run Setup Wizard (Node.js)",
+  "author": "Nexterday (https://github.com/Nexterday)",
+  "license": "GPL-3.0",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "dependencies": {
+    "express": "^4.19.2"
+  }
+}

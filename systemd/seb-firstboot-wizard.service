@@ -1,0 +1,34 @@
+# Author: Nexterday (https://github.com/Nexterday)
+# Copyright (c) 2026 ETH Zurich
+# License: GNU General Public License v3.0 (GPL-3.0)
+[Unit]
+Description=SEB Server 3.0 First-Boot Setup Wizard
+Documentation=https://github.com/SafeExamBrowser/seb-server-setup
+After=network-online.target docker.service
+Wants=network-online.target
+Requires=docker.service
+ConditionPathExists=!/var/lib/seb-server/.wizard-completed
+
+[Service]
+Type=simple
+WorkingDirectory=/opt/seb-server-wizard
+Environment=WIZARD_HOST=0.0.0.0
+Environment=WIZARD_PORT=8088
+Environment=WIZARD_UI_DIR=/opt/seb-server-wizard/ui
+Environment=SEB_SETUP_DIR=/opt/seb-server-setup
+Environment=STAMP_FILE=/var/lib/seb-server/.wizard-completed
+Environment=EXIT_ON_DEPLOY=1
+
+ExecStartPre=/usr/bin/mkdir -p /var/lib/seb-server
+ExecStart=/opt/seb-server-wizard/seb-wizard
+ExecStopPost=/bin/bash -c 'if [ -f /var/lib/seb-server/.wizard-completed ]; then /usr/bin/python3 /opt/seb-server-wizard/bootstrap/post_boot_bootstrap.py && systemctl disable seb-firstboot-wizard.service; fi'
+
+Restart=on-failure
+RestartSec=5s
+
+NoNewPrivileges=yes
+ProtectSystem=strict
+ReadWritePaths=/opt/seb-server-setup /var/lib/seb-server /etc/caddy /etc/nginx
+
+[Install]
+WantedBy=multi-user.target
