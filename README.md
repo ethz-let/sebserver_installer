@@ -1,11 +1,5 @@
 # SEB Server 3.0 Turnkey Appliance & Setup Wizard Suite
 
-**Author:** [Nexterday](https://github.com/Nexterday)  
-**Copyright:** © 2026 ETH Zurich  
-**License:** GNU General Public License v3.0 (GPL-3.0)
-
----
-
 ## 1. Why This Installer Suite Was Created
 
 Deploying the official [SEB Server 3.0](https://github.com/SafeExamBrowser/seb-server-setup) stack requires SSH access, manual editing of `.env` variables, generating database and internal service secrets, configuring reverse proxy TLS rules (including long WebSocket timeouts), and reading container startup logs to retrieve initial credentials.
@@ -176,7 +170,8 @@ This suite also acts as a headless test harness for automated end-to-end (E2E) a
 
 ## 6. License & Copyright
 
-Copyright © 2026 **ETH Zurich**  
-Author: **[Nexterday](https://github.com/Nexterday)**
+**Author:** [Nexterday](https://github.com/Nexterday)  
+**Copyright:** © 2026 ETH Zurich  
+**License:** GNU General Public License v3.0 (GPL-3.0)
 
 This program is free software: you can redistribute it and/or modify it under the terms of the **GNU General Public License v3.0 (GPL-3.0)** as published by the Free Software Foundation. See `LICENSE` for full terms.
