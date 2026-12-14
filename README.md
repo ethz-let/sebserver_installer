@@ -34,12 +34,12 @@ Different educational setups have different operational constraints. Choose the 
 * **Why:** Modern LMS platforms natively generate `.seb` configuration files and verify browser keys without running any extra server infrastructure.
 * **Trade-Off:** No live proctor dashboard, no live screen proctoring screenshots, and no remote quit/lock commands.
 
-### Option A: Standard `[seb-server-setup](https://github.com/SafeExamBrowser/seb-server-setup)` Docker Compose
+### Option A: Standard and Official `seb-server-setup` Docker Compose
 * **Best For:** Universities and colleges with Linux/Docker system administrators who already manage reverse proxies, backups, and upgrades via Git and Docker Compose.
 * **Why:** Minimal moving parts, direct upstream alignment, and straightforward upgrades by pulling updated `.env` / `docker-compose.yml` templates.
 * **Trade-Off:** Requires command-line familiarity during initial setup and manual post-install REST/UI configuration.
 
-### Option B: This [Turnkey]([https://github.com/SafeExamBrowser/seb-server-setup) Setup Wizard & VM Appliance
+### Option B: This Turnkey Setup Wizard & VM Appliance
 * **Best For:**
   * High schools, vocational schools, or exam labs importing a pre-built VMware `.ova` or Proxmox `.qcow2` appliance into an isolated or air-gapped network.
   * Managed hosting teams or QA engineers spinning up repeatable SEB Server instances automatically in CI/CD pipelines.
