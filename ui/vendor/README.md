@@ -1,14 +1,7 @@
-# Offline UI Vendor Bundle (`ui/vendor/`)
+# Local style sheet of the wizard
 
 - **Author:** [Nexterday](https://github.com/Nexterday)
 - **Copyright:** © 2026 ETH Zurich
 - **License:** GNU General Public License v3.0 (GPL-3.0)
 
-## Purpose
-This directory provides self-contained CSS (`bootstrap.min.css`) and JavaScript (`bootstrap.bundle.min.js`) assets so the SEB Server 3.0 Setup Wizard renders cleanly in **air-gapped or offline exam labs** with zero external CDN requests.
-
-## Usage in `ui/index.html`
-```html
-<link rel="stylesheet" href="./vendor/bootstrap.min.css">
-<script src="./vendor/bootstrap.bundle.min.js"></script>
-```
+`bootstrap.min.css` holds the small part of the Bootstrap 5 class names that `ui/index.html` uses. It is not the complete Bootstrap. If the page needs a new class, add it here. The page loads nothing from other servers, so it works without internet access.

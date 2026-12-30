@@ -1,0 +1,30 @@
+# Author: Nexterday (https://github.com/Nexterday)
+# Copyright (c) 2026 ETH Zurich
+# License: GNU General Public License v3.0 (GPL-3.0)
+# Started by seb-firstboot-wizard.service when the wizard has finished. If it fails, SEB Server
+# keeps running. Repeat it with: sudo systemctl restart seb-bootstrap
+[Unit]
+Description=SEB Server 3.0 post-boot setup
+Documentation=https://github.com/ethz-let/sebserver_installer
+After=docker.service
+Requires=docker.service
+ConditionPathExists=/var/lib/seb-server/.wizard-completed
+ConditionPathExists=/var/lib/seb-server/bootstrap.json
+
+[Service]
+Type=oneshot
+Environment=STAMP_FILE=/var/lib/seb-server/.wizard-completed
+Environment=HOME=/var/lib/seb-server
+ExecStart=/usr/bin/python3 /opt/seb-server-wizard/bootstrap/post_boot_bootstrap.py
+ExecStartPost=/opt/seb-server-wizard/scripts/update-seb-issue.sh
+TimeoutStartSec=25min
+
+UMask=0077
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectHome=yes
+ProtectSystem=strict
+ReadWritePaths=/opt/seb-server-setup /var/lib/seb-server -/etc/issue.d
+
+[Install]
+WantedBy=multi-user.target

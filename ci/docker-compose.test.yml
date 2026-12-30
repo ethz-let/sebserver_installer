@@ -1,11 +1,11 @@
-# SEB Server 3.0 + Moodle Automated Regression Test Environment
+# Moodle for the SEB Server Regression Test Environment
 # Author: Nexterday (https://github.com/Nexterday)
 # Copyright (c) 2026 ETH Zurich
 # License: GNU General Public License v3.0 (GPL-3.0)
 
 services:
   moodle-db:
-    image: mariadb:10.11
+    image: mariadb:11.4
     container_name: seb-test-moodle-db
     environment:
       MARIADB_ROOT_PASSWORD: moodle_root_test_pwd
@@ -36,35 +36,17 @@ services:
       MOODLE_DOCKER_DBUSER: moodle
       MOODLE_DOCKER_DBPASS: moodle_test_pwd
       MOODLE_DOCKER_WWWROOT: http://moodle
+      # Moodle 5.1 and later. Set it to /var/www/html for older versions.
+      APACHE_DOCUMENT_ROOT: ${MOODLE_DOCROOT:-/var/www/html/public}
     volumes:
+      - ${MOODLE_SRC:?Set MOODLE_SRC to a folder with the Moodle source code}:/var/www/html
       - moodle-data:/var/www/moodledata
-      - ./ci/seed-moodle.sh:/usr/local/bin/seed-moodle.sh:ro
+      - ./seed-moodle.sh:/usr/local/bin/seed-moodle.sh:ro
     healthcheck:
       test: ["CMD-SHELL", "curl -fsS http://localhost/login/index.php || exit 1"]
       interval: 10s
       timeout: 5s
       retries: 30
-    networks:
-      - seb-regression-net
-
-  seb-wizard-headless:
-    image: golang:1.22-bookworm
-    container_name: seb-test-wizard
-    working_dir: /workspace/go-installer
-    command: >
-      sh -c "go run main.go"
-    ports:
-      - "8088:8088"
-    environment:
-      WIZARD_BIND: 0.0.0.0:8088
-      SEB_SETUP_DIR: /opt/seb-server-setup
-      STAMP_FILE: /var/lib/seb-server/.wizard-completed
-      EXIT_ON_DEPLOY: "0"
-    volumes:
-      - ..:/workspace
-      - /var/run/docker.sock:/var/run/docker.sock
-      - /opt/seb-server-setup:/opt/seb-server-setup
-      - /var/lib/seb-server:/var/lib/seb-server
     networks:
       - seb-regression-net
 

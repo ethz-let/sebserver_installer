@@ -6,37 +6,21 @@
 package main
 
 import (
+	"bytes"
 	"crypto/rand"
-	"encoding/hex"
+	"crypto/subtle"
+	"encoding/base32"
 	"encoding/json"
-	"fmt"
+	"io"
 	"log"
 	"net/http"
 	"os"
 	"os/exec"
-	"path/filepath"
 	"strings"
 	"time"
 )
 
-type WizardConfig struct {
-	InstName    string `json:"instName"`
-	AdminUser   string `json:"adminUser"`
-	AdminPwd    string `json:"adminPwd"`
-	AutoSecrets bool   `json:"autoSecrets"`
-	DomainName  string `json:"domainName"`
-	TLSMode     string `json:"tlsMode"`
-	EnableSPS   bool   `json:"enableSps"`
-	LMSType     string `json:"lmsType"`
-	LMSURL      string `json:"lmsUrl"`
-	LMSToken    string `json:"lmsToken"`
-}
-
-func randHex(n int) string {
-	b := make([]byte, n)
-	_, _ = rand.Read(b)
-	return hex.EncodeToString(b)
-}
+const maxBody = 64 * 1024
 
 func envOr(k, fallback string) string {
 	if v := os.Getenv(k); v != "" {
@@ -45,101 +29,85 @@ func envOr(k, fallback string) string {
 	return fallback
 }
 
+func newSetupCode() string {
+	b := make([]byte, 10)
+	if _, err := rand.Read(b); err != nil {
+		log.Fatal(err)
+	}
+	s := base32.StdEncoding.EncodeToString(b)
+	return s[:4] + "-" + s[4:8] + "-" + s[8:12] + "-" + s[12:]
+}
+
+func reply(w http.ResponseWriter, status int, ok bool, message string) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(status)
+	_ = json.NewEncoder(w).Encode(map[string]any{"ok": ok, "message": message})
+}
+
 func main() {
-	host := envOr("WIZARD_HOST", "0.0.0.0")
+	host := envOr("WIZARD_HOST", "127.0.0.1")
 	port := envOr("WIZARD_PORT", "8088")
 	uiDir := envOr("WIZARD_UI_DIR", "../ui")
-	setupDir := envOr("SEB_SETUP_DIR", "/opt/seb-server-setup")
+	script := envOr("WIZARD_DEPLOY_SCRIPT", "../bootstrap/deploy.py")
 	stampFile := envOr("STAMP_FILE", "/var/lib/seb-server/.wizard-completed")
+
+	if _, err := os.Stat(stampFile); err == nil {
+		log.Printf("The setup is complete already (%s). The wizard does not start.", stampFile)
+		return
+	}
+	code := envOr("WIZARD_SETUP_CODE", newSetupCode())
+	if f := os.Getenv("SETUP_CODE_FILE"); f != "" {
+		if err := os.WriteFile(f, []byte(code+"\n"), 0600); err != nil {
+			log.Fatal(err)
+		}
+	}
+
+	// Checks the setup code, then hands the form to deploy.py and returns its answer.
+	handle := func(action string) http.HandlerFunc {
+		return func(w http.ResponseWriter, r *http.Request) {
+			if r.Method != http.MethodPost {
+				reply(w, http.StatusMethodNotAllowed, false, "Use POST.")
+				return
+			}
+			given := strings.ToUpper(strings.TrimSpace(r.Header.Get("X-Setup-Code")))
+			if subtle.ConstantTimeCompare([]byte(given), []byte(strings.ToUpper(code))) != 1 {
+				reply(w, http.StatusUnauthorized, false, "The setup code is wrong. It is shown on the console of the server.")
+				return
+			}
+			body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxBody))
+			if err != nil {
+				reply(w, http.StatusRequestEntityTooLarge, false, "The request is too large.")
+				return
+			}
+			cmd := exec.Command("python3", script, action)
+			cmd.Stdin = bytes.NewReader(body)
+			cmd.Stderr = os.Stderr
+			out, err := cmd.Output()
+			var result struct {
+				OK      bool   `json:"ok"`
+				Message string `json:"message"`
+			}
+			if err != nil || json.Unmarshal(out, &result) != nil {
+				reply(w, http.StatusInternalServerError, false, "The setup script failed. See the log of the wizard.")
+				return
+			}
+			reply(w, http.StatusOK, result.OK, result.Message)
+			if action == "deploy" && result.OK && os.Getenv("EXIT_ON_DEPLOY") == "1" {
+				go func() {
+					time.Sleep(1500 * time.Millisecond)
+					os.Exit(0)
+				}()
+			}
+		}
+	}
 
 	mux := http.NewServeMux()
 	mux.Handle("/", http.FileServer(http.Dir(uiDir)))
+	mux.HandleFunc("/api/test-lms", handle("test-lms"))
+	mux.HandleFunc("/api/deploy", handle("deploy"))
 
-	mux.HandleFunc("/api/test-lms", func(w http.ResponseWriter, r *http.Request) {
-		var cfg WizardConfig
-		_ = json.NewDecoder(r.Body).Decode(&cfg)
-		w.Header().Set("Content-Type", "application/json")
-		if cfg.LMSType == "NONE" || cfg.LMSURL == "" {
-			_ = json.NewEncoder(w).Encode(map[string]any{"ok": true, "message": "Standalone mode selected."})
-			return
-		}
-		client := &http.Client{Timeout: 6 * time.Second}
-		resp, err := client.Get(cfg.LMSURL)
-		if err != nil {
-			_ = json.NewEncoder(w).Encode(map[string]any{"ok": false, "message": "Reachability failed: " + err.Error()})
-			return
-		}
-		defer resp.Body.Close()
-		_ = json.NewEncoder(w).Encode(map[string]any{"ok": resp.StatusCode < 500, "message": fmt.Sprintf("LMS responded with HTTP %d", resp.StatusCode)})
-	})
-
-	mux.HandleFunc("/api/deploy", func(w http.ResponseWriter, r *http.Request) {
-		var cfg WizardConfig
-		if err := json.NewDecoder(r.Body).Decode(&cfg); err != nil {
-			http.Error(w, err.Error(), http.StatusBadRequest)
-			return
-		}
-		profiles := "prod,prod-ws,prod-gui"
-		heap := "2048m"
-		if cfg.EnableSPS {
-			profiles += ",sps"
-			heap = "4096m"
-		}
-		dbPwd := randHex(16)
-		appPwd := randHex(16)
-		envLines := []string{
-			"# Generated by SEB Server 3.0 Go Setup Wizard (ETH Zurich / GPL-3.0)",
-			"SPRING_PROFILES_ACTIVE=" + profiles,
-			"JAVA_HEAP_MAX=" + heap,
-			"DNS_NAME=" + cfg.DomainName,
-			"sebserver_webservice_http_external_scheme=https",
-			"sebserver_webservice_http_external_servername=" + cfg.DomainName,
-			"sebserver_webservice_http_external_port=443",
-			"TLS_MODE=" + cfg.TLSMode,
-			fmt.Sprintf("SEBSERVER_INIT_INSTITUTION_NAME=%q", cfg.InstName),
-			"SEBSERVER_INIT_ADMIN_USER=" + cfg.AdminUser,
-			"SEBSERVER_INIT_ADMIN_PWD=" + cfg.AdminPwd,
-			"SEBSERVER_PWD=" + appPwd,
-			"DB_SA_PWD=" + dbPwd,
-			"sebserver_webservice_api_admin_clientId=seb-server-admin",
-			"sebserver_webservice_api_admin_clientSecret=" + appPwd,
-			"BOOTSTRAP_INTERNAL_URL=http://127.0.0.1:8080",
-			"BOOTSTRAP_LMS_TYPE=" + cfg.LMSType,
-			fmt.Sprintf("BOOTSTRAP_LMS_NAME=%q", cfg.LMSType+" Primary"),
-			"BOOTSTRAP_LMS_URL=" + cfg.LMSURL,
-			"BOOTSTRAP_LMS_TOKEN=" + cfg.LMSToken,
-		}
-		_ = os.MkdirAll(setupDir, 0750)
-		envPath := filepath.Join(setupDir, ".env")
-		if err := os.WriteFile(envPath, []byte(strings.Join(envLines, "\n")+"\n"), 0600); err != nil {
-			w.Header().Set("Content-Type", "application/json")
-			_ = json.NewEncoder(w).Encode(map[string]any{"ok": false, "message": "Failed writing .env: " + err.Error()})
-			return
-		}
-		if _, err := os.Stat(filepath.Join(setupDir, "docker-compose.yml")); err == nil {
-			cmd := exec.Command("docker", "compose", "up", "-d")
-			cmd.Dir = setupDir
-			if out, err := cmd.CombinedOutput(); err != nil {
-				w.Header().Set("Content-Type", "application/json")
-				_ = json.NewEncoder(w).Encode(map[string]any{"ok": false, "message": "docker compose failed: " + string(out)})
-				return
-			}
-		}
-		_ = os.MkdirAll(filepath.Dir(stampFile), 0755)
-		_ = os.WriteFile(stampFile, []byte(time.Now().Format(time.RFC3339)+"\n"), 0644)
-
-		w.Header().Set("Content-Type", "application/json")
-		_ = json.NewEncoder(w).Encode(map[string]any{"ok": true, "message": "Wrote " + envPath + " and marked first-boot setup complete."})
-
-		if os.Getenv("EXIT_ON_DEPLOY") == "1" {
-			go func() {
-				time.Sleep(1500 * time.Millisecond)
-				os.Exit(0)
-			}()
-		}
-	})
-
-	addr := host + ":" + port
-	log.Printf("SEB Server 3.0 Setup Wizard listening on http://%s", addr)
-	log.Fatal(http.ListenAndServe(addr, mux))
+	server := &http.Server{Addr: host + ":" + port, Handler: mux, ReadHeaderTimeout: 10 * time.Second}
+	log.Printf("SEB Server 3.0 Setup Wizard: http://%s", server.Addr)
+	log.Printf("Setup code: %s", code)
+	log.Fatal(server.ListenAndServe())
 }

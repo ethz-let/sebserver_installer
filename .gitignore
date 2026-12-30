@@ -1,0 +1,11 @@
+__pycache__/
+venv/
+node_modules/
+package-lock.json
+go-installer/seb-wizard
+go-installer/go-installer
+dist/
+packer/output-*/
+packer_cache/
+.env
+.DS_Store

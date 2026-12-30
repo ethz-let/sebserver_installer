@@ -36,9 +36,11 @@ class MockSEBClient:
         os_name: str = "Windows 11 Enterprise 23H2",
         seb_version: str = "3.7.0",
         timeout: int = 20,
+        institution_id: str = "1",
     ) -> None:
         self.base_url = base_url.rstrip("/")
         self.exam_id = str(exam_id)
+        self.institution_id = str(institution_id)
         self.client_id = client_id
         self.client_secret = client_secret
         self.student_identifier = student_identifier
@@ -119,8 +121,9 @@ class MockSEBClient:
 
         create_form = urllib.parse.urlencode(
             {
+                "institutionId": self.institution_id,
                 "examId": self.exam_id,
-                "clientId": self.student_identifier,
+                "client_id": self.student_identifier,
             }
         ).encode("utf-8")
         _, body, headers = self._request(
@@ -196,11 +199,11 @@ class MockSEBClient:
             }
         ).encode("utf-8")
 
-        self._request("POST", "/exam-api/v1/event", data=event_payload, headers=headers)
+        self._request("POST", "/exam-api/v1/seblog", data=event_payload, headers=headers)
 
     def send_ping(self) -> Optional[Dict[str, Any]]:
         """
-        Send periodic heartbeat ping to /exam-api/v1/ping.
+        Send periodic heartbeat ping to /exam-api/v1/sebping.
         Returns any proctor instruction (such as SEB_QUIT or SEB_RECONFIGURE) if queued.
         """
         if not self.connection_token:
@@ -221,7 +224,7 @@ class MockSEBClient:
         ).encode("utf-8")
 
         _, body, _ = self._request(
-            "POST", "/exam-api/v1/ping", data=ping_form, headers=headers
+            "POST", "/exam-api/v1/sebping", data=ping_form, headers=headers
         )
 
         if body and body.strip():
@@ -242,6 +245,7 @@ class MockSEBClient:
         headers = {
             "Authorization": f"Bearer {self.access_token}",
             "SEBConnectionToken": self.connection_token,
+            "Content-Type": "application/x-www-form-urlencoded",
         }
         self._request("DELETE", "/exam-api/v1/handshake", headers=headers)
         self.connection_token = None
@@ -253,8 +257,8 @@ def dispatch_proctor_quit_via_admin_api(
     admin_password: str,
     exam_id: str,
     connection_token: str,
-    admin_client_id: str = "sebserver-admin",
-    admin_client_secret: str = "sebserver-admin-secret",
+    admin_client_secret: str,
+    admin_client_id: str = "guiClient",
 ) -> None:
     """
     Helper for regression tests: authenticates as a proctor/admin and sends
@@ -288,12 +292,12 @@ def dispatch_proctor_quit_via_admin_api(
             "examId": int(exam_id),
             "connectionToken": connection_token,
             "type": "SEB_QUIT",
-            "attributes": {"message": "CI Regression Test Remote Quit"},
+            "attributes": {},
         }
     ).encode("utf-8")
 
     cmd_req = urllib.request.Request(
-        f"{base_url.rstrip('/')}/admin-api/v1/seb-client-connection/instruction",
+        f"{base_url.rstrip('/')}/admin-api/v1/monitoring/{exam_id}/instruction",
         data=instruction_payload,
         headers={
             "Authorization": f"Bearer {admin_token}",
@@ -313,6 +317,7 @@ def _simulate_single_student_worker(
     student_prefix: str,
     client_id: str,
     client_secret: str,
+    institution_id: str,
     pings: int,
     interval: float,
     ramp_up_delay: float,
@@ -328,6 +333,7 @@ def _simulate_single_student_worker(
         client_id=client_id,
         client_secret=client_secret,
         student_identifier=student_id,
+        institution_id=institution_id,
     )
 
     metrics: Dict[str, Any] = {
@@ -400,6 +406,7 @@ def run_load_test(args: argparse.Namespace) -> int:
                     args.student_id,
                     args.client_id,
                     args.client_secret,
+                    args.institution_id,
                     args.pings,
                     args.interval,
                     delay,
@@ -436,28 +443,24 @@ def run_load_test(args: argparse.Namespace) -> int:
         },
     }
 
-    print("
---- Load Test Summary (JSON) ---")
+    print("\n--- Load Test Summary (JSON) ---")
     print(json.dumps(summary, indent=2))
 
     if failed:
-        print(f"
-ERROR: {len(failed)}/{n} simulated students failed:", file=sys.stderr)
+        print(f"\nERROR: {len(failed)}/{n} simulated students failed:", file=sys.stderr)
         for item in failed[:10]:
             print(f"  - {item['student_id']}: {item['error']}", file=sys.stderr)
         return 1
 
     if args.max_p95_handshake_ms > 0 and summary["handshake_ms"]["p95"] > args.max_p95_handshake_ms:
         print(
-            f"
-ASSERTION FAILED: Handshake P95 latency ({summary['handshake_ms']['p95']} ms) "
+            f"\nASSERTION FAILED: Handshake P95 latency ({summary['handshake_ms']['p95']} ms) "
             f"exceeded CI threshold ({args.max_p95_handshake_ms} ms).",
             file=sys.stderr,
         )
         return 1
 
-    print("
-Load test completed successfully within thresholds.")
+    print("\nLoad test completed successfully within thresholds.")
     return 0
 
 
@@ -465,11 +468,11 @@ def main() -> int:
     parser = argparse.ArgumentParser(
         description="Mock SEB Client & Load-Test Runner for SEB Server 3.0 Automated/Regression Testing"
     )
-    parser.add_argument("--base-url", default="http://localhost:8080", help="SEB Server base URL")
+    parser.add_argument("--base-url", default="http://localhost:8080/seb-web", help="SEB Server base URL")
     parser.add_argument("--exam-id", required=True, help="Target Exam ID in SEB Server")
     parser.add_argument("--student-id", default="ci-student", help="Simulated student ID or prefix")
     parser.add_argument("--client-id", default="seb-client", help="SEB Exam-API OAuth client ID")
-    parser.add_argument("--client-secret", default="seb-client-secret", help="SEB Exam-API OAuth client secret")
+    parser.add_argument("--client-secret", default="", help="SEB Exam-API OAuth client secret")
     parser.add_argument("--pings", type=int, default=3, help="Number of heartbeat pings per student")
     parser.add_argument("--interval", type=float, default=1.0, help="Seconds between heartbeat pings")
     parser.add_argument(
@@ -495,7 +498,9 @@ def main() -> int:
         action="store_true",
         help="Simulate a proctor sending SEB_QUIT and assert the mock client receives it (single-client mode)",
     )
-    parser.add_argument("--admin-user", default="admin", help="Admin username (for --test-proctor-quit)")
+    parser.add_argument("--institution-id", default="1", help="Institution of the exam")
+    parser.add_argument("--admin-client-secret", default="", help="SEBSERVER_PWD of the server (for --test-proctor-quit)")
+    parser.add_argument("--admin-user", default="sebserver-admin", help="Admin username (for --test-proctor-quit)")
     parser.add_argument("--admin-password", default="", help="Admin password (for --test-proctor-quit)")
     args = parser.parse_args()
 
@@ -508,6 +513,7 @@ def main() -> int:
         client_id=args.client_id,
         client_secret=args.client_secret,
         student_identifier=args.student_id,
+        institution_id=args.institution_id,
     )
 
     print(f"[1/5] Authenticating Exam-API OAuth2 client against {args.base_url}...")
@@ -528,8 +534,8 @@ def main() -> int:
             time.sleep(args.interval)
 
     if args.test_proctor_quit:
-        if not args.admin_password:
-            print("ERROR: --admin-password is required when --test-proctor-quit is set.", file=sys.stderr)
+        if not (args.admin_password and args.admin_client_secret):
+            print("ERROR: --admin-password and --admin-client-secret are required when --test-proctor-quit is set.", file=sys.stderr)
             return 1
         print("[4b] Dispatching remote proctor SEB_QUIT command via Admin API...")
         dispatch_proctor_quit_via_admin_api(
@@ -538,10 +544,16 @@ def main() -> int:
             admin_password=args.admin_password,
             exam_id=args.exam_id,
             connection_token=conn_token,
+            admin_client_secret=args.admin_client_secret,
         )
-        quit_instr = client.send_ping()
+        quit_instr = None
+        for _ in range(10):  # The server queues the instruction in the background.
+            quit_instr = client.send_ping()
+            if quit_instr:
+                break
+            time.sleep(1)
         print(f"      Post-command ping response: {quit_instr}")
-        assert quit_instr and quit_instr.get("type") == "SEB_QUIT", (
+        assert quit_instr and quit_instr.get("instruction") == "SEB_QUIT", (
             f"Expected SEB_QUIT instruction from server, got: {quit_instr}"
         )
         print("      ASSERTION PASSED: Client received SEB_QUIT instruction.")
