@@ -1,27 +1,9 @@
 # Author: Nexterday (https://github.com/Nexterday)
 # Copyright (c) 2026 ETH Zurich
 # License: GNU General Public License v3.0 (GPL-3.0)
-{$DNS_NAME:seb.school.ch} {
-    encode gzip zstd
-
-    # WebSocket & Live Exam API streams
-    @seb_ws {
-        path /ws* /exam-api*
-    }
-    reverse_proxy @seb_ws 127.0.0.1:8080 {
-        transport http {
-            read_timeout 3600s
-            write_timeout 3600s
-        }
-    }
-
-    # OAuth2 & Admin REST API
-    reverse_proxy /oauth/* 127.0.0.1:8080
-    reverse_proxy /admin-api/* 127.0.0.1:8080
-
-    # Optional Screen Proctoring Service (SPS)
-    reverse_proxy /sps/* 127.0.0.1:8082
-
-    # SEB Server 3.0 Web GUI
-    reverse_proxy /* 127.0.0.1:8081
+# The nginx of the official setup listens on 127.0.0.1:8080 and passes the requests on to
+# SEB Server (/seb-web/), screen proctoring (/sps-web/) and the web interface (/).
+{$DNS_NAME:seb.example.org} {
+    encode zstd gzip
+    reverse_proxy 127.0.0.1:8080
 }

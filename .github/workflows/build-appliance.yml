@@ -30,27 +30,39 @@ jobs:
       - name: Install Python linters
         run: |
           python -m pip install --upgrade pip
-          pip install flake8 black
+          pip install flake8
 
       - name: Lint Python installer & post-boot bootstrapper
         run: |
-          flake8 python-installer/ bootstrap/ --max-line-length=120 --ignore=E501,W503
-          python -m py_compile python-installer/app.py bootstrap/post_boot_bootstrap.py
+          flake8 python-installer/ bootstrap/ ci/ tests/ --max-line-length=120 --ignore=E501,W503
+
+      - name: Run the unit tests
+        run: python -m unittest discover -s tests -v
 
       - name: Lint shell scripts with ShellCheck
         run: |
           sudo apt-get update && sudo apt-get install -y shellcheck
-          find packer/scripts -name '*.sh' -exec shellcheck {} +
+          shellcheck packer/scripts/*.sh ci/*.sh
 
       - name: Validate systemd unit files
         run: |
-          sudo apt-get install -y systemd
-          systemd-analyze verify systemd/seb-firstboot-wizard.service || true
-          systemd-analyze verify systemd/seb-issue-banner.service || true
+          sudo install -D -m 0755 /bin/true /opt/seb-server-wizard/seb-wizard
+          sudo install -D -m 0755 /bin/true /opt/seb-server-wizard/scripts/update-seb-issue.sh
+          sudo cp systemd/*.service /etc/systemd/system/
+          systemd-analyze verify /etc/systemd/system/seb-*.service
 
-      - name: Validate Nginx reverse proxy configuration syntax
+      - name: Validate the reverse proxy files
         run: |
-          docker run --rm -v "${{ github.workspace }}/reverse-proxy/nginx/nginx.conf:/etc/nginx/nginx.conf:ro" nginx:alpine nginx -t || true
+          mkdir -p "$RUNNER_TEMP/tls"
+          openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj /CN=seb.example.org \
+            -keyout "$RUNNER_TEMP/tls/seb.key" -out "$RUNNER_TEMP/tls/seb.crt"
+          docker run --rm \
+            -v "$PWD/reverse-proxy/nginx/nginx.conf:/etc/nginx/conf.d/default.conf:ro" \
+            -v "$RUNNER_TEMP/tls/seb.crt:/etc/ssl/certs/seb-server.crt:ro" \
+            -v "$RUNNER_TEMP/tls/seb.key:/etc/ssl/private/seb-server.key:ro" \
+            nginx:alpine nginx -t
+          docker run --rm -v "$PWD/reverse-proxy/caddy/Caddyfile:/etc/caddy/Caddyfile:ro" \
+            caddy:2 caddy validate --config /etc/caddy/Caddyfile
 
   build-go-installer:
     name: Build & Test Go Single-Binary Installer
@@ -63,12 +75,12 @@ jobs:
         uses: actions/setup-go@v5
         with:
           go-version: '1.22'
-          cache-dependency-path: go-installer/go.sum
+          cache: false
 
       - name: Verify Go formatting & vet
         working-directory: go-installer
         run: |
-          gofmt -s -w .
+          test -z "$(gofmt -s -l .)"
           go vet ./...
 
       - name: Compile cross-platform Linux amd64 & arm64 binaries
@@ -122,7 +134,7 @@ jobs:
         working-directory: packer
         run: |
           packer init build-ova.pkr.hcl
-          packer validate -syntax-only build-ova.pkr.hcl
+          packer validate build-ova.pkr.hcl
 
       - name: Validate cloud-init YAML syntax
         run: |

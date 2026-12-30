@@ -3,11 +3,12 @@
 # License: GNU General Public License v3.0 (GPL-3.0)
 [Unit]
 Description=SEB Server 3.0 First-Boot Setup Wizard
-Documentation=https://github.com/SafeExamBrowser/seb-server-setup
+Documentation=https://github.com/ethz-let/sebserver_installer
 After=network-online.target docker.service
 Wants=network-online.target
 Requires=docker.service
 ConditionPathExists=!/var/lib/seb-server/.wizard-completed
+OnSuccess=seb-bootstrap.service
 
 [Service]
 Type=simple
@@ -15,20 +16,30 @@ WorkingDirectory=/opt/seb-server-wizard
 Environment=WIZARD_HOST=0.0.0.0
 Environment=WIZARD_PORT=8088
 Environment=WIZARD_UI_DIR=/opt/seb-server-wizard/ui
+Environment=WIZARD_DEPLOY_SCRIPT=/opt/seb-server-wizard/bootstrap/deploy.py
+Environment=WIZARD_CADDYFILE=/etc/caddy/Caddyfile
+Environment=SETUP_CODE_FILE=/run/seb-server-wizard/setup-code
 Environment=SEB_SETUP_DIR=/opt/seb-server-setup
 Environment=STAMP_FILE=/var/lib/seb-server/.wizard-completed
 Environment=EXIT_ON_DEPLOY=1
-
-ExecStartPre=/usr/bin/mkdir -p /var/lib/seb-server
+Environment=HOME=/var/lib/seb-server
+# The program checks the stamp file too: systemd starts it again after a failure.
 ExecStart=/opt/seb-server-wizard/seb-wizard
-ExecStopPost=/bin/bash -c 'if [ -f /var/lib/seb-server/.wizard-completed ]; then /usr/bin/python3 /opt/seb-server-wizard/bootstrap/post_boot_bootstrap.py && systemctl disable seb-firstboot-wizard.service; fi'
+ExecStartPost=/opt/seb-server-wizard/scripts/update-seb-issue.sh
 
 Restart=on-failure
 RestartSec=5s
 
+StateDirectory=seb-server
+StateDirectoryMode=0700
+RuntimeDirectory=seb-server-wizard
+RuntimeDirectoryMode=0700
+UMask=0077
 NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectHome=yes
 ProtectSystem=strict
-ReadWritePaths=/opt/seb-server-setup /var/lib/seb-server /etc/caddy /etc/nginx
+ReadWritePaths=/opt/seb-server-setup -/etc/caddy -/etc/issue.d
 
 [Install]
 WantedBy=multi-user.target
