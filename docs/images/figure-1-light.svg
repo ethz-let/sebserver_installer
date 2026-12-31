@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 266" role="img" aria-labelledby="t">
+<title id="t">Three phases of an installation: fill in, start, in use. The setup page is open while it is filled in and then closed for good. The passwords typed in are kept in files on the server only during the start and are then removed. SEB Server starts in the second phase, when accounts and the LMS connection are set up. In the third phase it is in use over HTTPS.</title>
+<g font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,'DejaVu Sans Mono',monospace">
+<text x="262" y="30" font-size="17" font-weight="700" fill="#1f2328" text-anchor="start" xml:space="preserve">1 fill in</text>
+<text x="456" y="30" font-size="17" font-weight="700" fill="#1f2328" text-anchor="start" xml:space="preserve">2 start</text>
+<text x="654" y="30" font-size="17" font-weight="700" fill="#1f2328" text-anchor="start" xml:space="preserve">3 in use</text>
+<path d="M252 44V262" fill="none" stroke="#8c959f" stroke-width="1.6" stroke-dasharray="2 6"/>
+<path d="M446 44V262" fill="none" stroke="#8c959f" stroke-width="1.6" stroke-dasharray="2 6"/>
+<path d="M644 44V262" fill="none" stroke="#8c959f" stroke-width="1.6" stroke-dasharray="2 6"/>
+<text x="2" y="82" font-size="17" font-weight="700" fill="#1f2328" text-anchor="start" xml:space="preserve">Setup page</text>
+<text x="2" y="106" font-size="15" font-weight="400" fill="#59636e" text-anchor="start" xml:space="preserve">with setup code</text>
+<path d="M262 76H439" fill="none" stroke="#0f766e" stroke-width="15" stroke-dasharray="15 3"/>
+<path d="M456 76H870" fill="none" stroke="#8c959f" stroke-width="2" stroke-dasharray="2 6"/>
+<text x="262" y="106" font-size="15" font-weight="400" fill="#0f766e" text-anchor="start" xml:space="preserve">open</text>
+<text x="456" y="106" font-size="15" font-weight="400" fill="#59636e" text-anchor="start" xml:space="preserve">closed for good</text>
+<text x="2" y="156" font-size="17" font-weight="700" fill="#1f2328" text-anchor="start" xml:space="preserve">Passwords typed in</text>
+<text x="2" y="180" font-size="15" font-weight="400" fill="#59636e" text-anchor="start" xml:space="preserve">in files on the server</text>
+<path d="M262 150H442" fill="none" stroke="#8c959f" stroke-width="2" stroke-dasharray="2 6"/>
+<path d="M456 150H633" fill="none" stroke="#0f766e" stroke-width="15" stroke-dasharray="15 3"/>
+<path d="M654 150H870" fill="none" stroke="#8c959f" stroke-width="2" stroke-dasharray="2 6"/>
+<text x="262" y="180" font-size="15" font-weight="400" fill="#59636e" text-anchor="start" xml:space="preserve">not yet</text>
+<text x="456" y="180" font-size="15" font-weight="400" fill="#0f766e" text-anchor="start" xml:space="preserve">needed</text>
+<text x="654" y="180" font-size="15" font-weight="400" fill="#59636e" text-anchor="start" xml:space="preserve">removed</text>
+<text x="2" y="230" font-size="17" font-weight="700" fill="#1f2328" text-anchor="start" xml:space="preserve">SEB Server</text>
+<text x="2" y="254" font-size="15" font-weight="400" fill="#59636e" text-anchor="start" xml:space="preserve">official containers</text>
+<path d="M262 224H442" fill="none" stroke="#8c959f" stroke-width="2" stroke-dasharray="2 6"/>
+<path d="M456 224H867" fill="none" stroke="#1f2328" stroke-width="15" stroke-dasharray="15 3"/>
+<text x="262" y="254" font-size="15" font-weight="400" fill="#59636e" text-anchor="start" xml:space="preserve">not yet</text>
+<text x="456" y="254" font-size="15" font-weight="400" fill="#1f2328" text-anchor="start" xml:space="preserve">accounts, LMS</text>
+<text x="654" y="254" font-size="15" font-weight="400" fill="#1f2328" text-anchor="start" xml:space="preserve">over HTTPS</text>
+</g>
+</svg>

@@ -7,7 +7,7 @@ Tester: ____  Date: ____  Commit: ____  SEB Server: ____  Browser: ____  Server:
 - Clean Ubuntu 24.04 server or VM, 4 CPU cores, 8 GB memory, 25 GB disk, amd64, with internet access. Take a snapshot, because most cases start from the clean state.
 - Install with `sudo bash packer/scripts/provision.sh "$PWD"` from a copy of this repository, then `sudo systemctl start seb-firstboot-wizard`.
 - Setup code: `sudo cat /run/seb-server-wizard/setup-code`.
-- Moodle: steps in the README, section 5. Create a course and a quiz that is open today.
+- Moodle: step 1 in [ci-testing.md](ci-testing.md#steps). Create a course and a quiz that is open today.
 
 ### Test data
 
@@ -85,7 +85,7 @@ Replace `$U` with the address of the wizard. After each case the wizard still ru
 
 ## Real test with students
 
-Exam from the Moodle quiz, client configuration for starting an exam, commands in the README, section 5.
+Exam from the Moodle quiz, client configuration for starting an exam, commands in [ci-testing.md](ci-testing.md#steps).
 
 - [ ] TP-70 One simulated client: handshake, pings, and the quit command of the supervisor arrives.
 - [ ] TP-71 50 clients in 3 seconds, 5 pings each: no failed client. On a server without emulation also note the response times.
